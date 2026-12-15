@@ -57,3 +57,28 @@ assert(pc:play("Particles",V(200,0,0)))
 assert(objects[#objects].emitted==36)
 pc:destroy()
 print("PASS budgets, culling, anchor removal, validation, markers and shutdown")
+
+local function config(layer)
+	return {version=1,name="Mini",layers={layer}}
+end
+for _,bad in ipairs({
+	{kind="Beam",at=0,anchor="target"},{kind="Beam",at=-1},
+	{kind="Aura",at=0,asset="https://example.org"},{kind="Slash",at=0,color="#fff"},
+	{kind="Aura",at=0,unknown=2},{kind="Impact",at=0,duration=0/0},
+	{kind="Sound",at=0,volume=2},{kind="Fake",at=1},
+}) do assert(not FX.validate(config(bad))) end
+local seq=FX.new("PC")
+local plan=config({kind="Particles",at=.3,color="ACBD34"})
+local trackHandle=seq:attack(plan,origin)
+plan.layers[1].at=30
+assert(seq:count()==0)
+heartbeat.fire(.35)
+assert(trackHandle.played==1)
+seq:clear()
+assert(heartbeat.empty() and seq:count()==0)
+local pending=seq:attack(plan,origin)
+pending:stop()
+heartbeat.fire(31)
+assert(pending.played==0 and heartbeat.empty())
+seq:destroy()
+print("PASS validation, immutable scheduling and cancellation")

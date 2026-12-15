@@ -20,7 +20,7 @@ local function frame(x,y,z)
 end
 local CFrame = {new=frame,Angles=frame}
 local function color() return {tag="Color3",Lerp=function(self) return self end} end
-local Color3 = {new=color,fromRGB=color}
+local Color3 = {new=color,fromRGB=color,fromHex=color}
 local data = {new=function(...) return {...} end}
 local Vector2, NumberSequence, NumberRange, ColorSequence = data,data,data,data
 local Enum = {Material={Neon=1},PartType={Ball=1}}

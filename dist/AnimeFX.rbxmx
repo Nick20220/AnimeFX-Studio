@@ -307,6 +307,10 @@ local function layerOptions(layer)
 		assert(fields[key],"Unknown layer field "..tostring(key))
 		if key~="kind" and key~="at" and key~="anchor" and key~="preset" then options[key]=value end
 	end
+	if layer.asset~=nil then
+		assert(type(layer.asset)=="string" and #layer.asset<=33 and layer.asset:match("^rbxassetid://[1-9]%d*$"),"Invalid asset ID")
+	end
+	assert(layer.preset==nil or layer.preset=="Azure" or layer.preset=="Orchid" or layer.preset=="Ember","Use a portable preset")
 	if options.color~=nil then
 		assert(type(options.color)=="string" and options.color:match("^%x%x%x%x%x%x$"),"Expected RRGGBB")
 		options.color=Color3.fromHex(options.color)
@@ -348,6 +352,9 @@ function FX.validate(doc)
 end
 function FX.decode(raw)
 	assert(type(raw)=="string" and #raw<=32768,"JSON limit is 32 KiB")
+	-- JSONDecode drops null members, so reject null outside quoted strings first.
+	local tokens=raw:gsub("\\\\",""):gsub('\\"',""):gsub('"[^"]*"',"")
+	assert(not tokens:find("null",1,true),"Omit optional keys instead of using null")
 	local doc=game:GetService("HttpService"):JSONDecode(raw)
 	compile(doc)
 	return doc
