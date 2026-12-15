@@ -4,6 +4,15 @@ A free, MIT-licensed Luau effects library and local Roblox Studio plugin.
 Design a burst in Studio, copy its Luau call, then trigger it from a client script or animation marker.
 The toolkit uses native beams, neon geometry and the default Roblox particle texture. No asset IDs, uploads, paid dependencies or network calls are required.
 
+## Get started
+
+- [Energy beam quick-start](docs/QUICKSTART.md)
+- [AI coding assistant guide](docs/AI_GUIDE.md)
+- [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
+- [Release checklist](docs/RELEASE.md)
+
+Early preview: physical mobile benchmarks and real animation-marker timing are not yet verified.
+
 ## Install in a blank place
 
 1. Download the repository ZIP and extract it. In Studio, right-click **ReplicatedStorage** in Explorer and use **Insert from File** to load [AnimeFX.rbxmx](dist/AnimeFX.rbxmx). Alternatively create a ModuleScript named **AnimeFX** there and paste [the module](src/AnimeFX.luau).

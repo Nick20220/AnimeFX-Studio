@@ -1,0 +1,3 @@
+# Contributing
+
+Try the showcase in a blank Roblox place first. Open an issue describing the problem or proposed feature before large changes. Fork the repository, create a branch, edit `src/`, and run `node build.mjs`, `luau-compile --null src examples tests`, and `node tests/run.mjs` with Node 18+ and Luau CLI installed. Include rebuilt packages and regression tests. Describe Studio version, profile, reproduction steps and actual test results in your pull request. Keep effects cosmetic on clients; validate damage on servers. Use original or MIT-compatible assets and never include private game files or credentials. Be respectful and constructive.

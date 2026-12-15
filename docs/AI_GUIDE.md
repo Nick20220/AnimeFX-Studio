@@ -1,0 +1,3 @@
+# Using coding assistants with AnimeFX
+
+Give your assistant the current README and `src/AnimeFX.luau` as the API reference. Ask it to generate a client-side effect using `FX.new(profile)` and `fx:play(kind, at, target, preset, options)`. Use one shared controller per client, keep within the documented budget, and clean up when no longer needed. Do not invent methods or asset IDs. Beam targets are world-space Vector3 values; following auras accept BaseParts. Validate combat and damage on the server. Test generated scripts in a blank place before integrating into a game. Do not share private source or credentials.
