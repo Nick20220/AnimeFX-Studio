@@ -13,6 +13,19 @@ local presets = {
 }
 local kinds = {Beam=true, Slash=true, Aura=true, Transform=true, Explosion=true, Shockwave=true, Particles=true}
 
+local lines={Beam=true,NovaBeam=true,Lightning=true}
+for _,name in ipairs({"NovaBeam","Lightning","Mesh","Flipbook","Trail","Debris","Impact","Charge","Supernova","Shake","Sound"}) do
+	kinds[name]=true
+end
+for _,p in pairs(presets) do
+	p.asset,p.grid,p.volume,p.curve,p.priority="",4,.35,"Linear",1
+end
+local curves={
+	Linear=function(t) return t end,
+	In=function(t) return t*t end,
+	Out=function(t) return t*(2-t) end,
+	Smooth=function(t) return t*t*(3-2*t) end,
+}
 local function configure(base, options)
 	local p = table.clone(base)
 	for key, value in pairs(options or {}) do
@@ -23,6 +36,11 @@ local function configure(base, options)
 	assert(p.size >= 0.1 and p.size <= 8, "Size outside 0.1..8")
 	assert(p.duration >= 0.1 and p.duration <= 30, "Duration outside 0.1..30")
 	assert(p.count >= 1 and p.count <= 120 and p.count % 1 == 0, "Count must be 1..120")
+	assert(type(p.asset)=="string" and (p.asset=="" or p.asset:match("^rbxassetid://[1-9]%d*$")), "Use an asset ID")
+	assert(p.grid==2 or p.grid==4 or p.grid==8,"Grid must be 2, 4 or 8")
+	assert(p.volume>=0 and p.volume<=1,"Volume outside 0..1")
+	assert(curves[p.curve],"Invalid curve")
+	assert(p.priority%1==0 and p.priority>=0 and p.priority<=3,"Priority must be 0..3")
 	return p
 end
 
@@ -46,7 +64,151 @@ local function part(parent, frame, color, alpha)
 	})
 end
 
-local function render(root, kind, frame, target, p, quality)
+-- Components are built under a private root. External state is explicitly released.
+local function advanced(root,origin,kind,frame,target,p,q,animate,cleanup)
+	local tint,size,seconds=p.color,p.size,p.duration
+	local function glow(cf,diameter,color)
+		local ball=part(root,cf,color,0)
+		ball.Shape=Enum.PartType.Ball
+		ball.Size=Vector3.one*diameter
+		return ball
+	end
+	if kind=="Lightning" or kind=="NovaBeam" then
+		local delta=target-frame.Position
+		local look=CFrame.lookAt(frame.Position,target,if math.abs(delta.Unit.Y)>.98 then Vector3.zAxis else Vector3.yAxis)
+		local n=if q.sides>=24 then 14 else 8
+		local nodes={}
+		for i=0,n do
+			local a=make("Attachment",origin,{Position=frame:PointToObjectSpace(frame.Position+delta*(i/n))})
+			nodes[i]=a
+			if i>0 then
+				for j=1,2 do
+					local width=(if j==1 then .26 else .075)*size
+					local bolt=make("Beam",origin,{Attachment0=nodes[i-1],Attachment1=a,Segments=1,FaceCamera=true,
+						LightEmission=1,Color=ColorSequence.new(if j==1 then tint else white),
+						Transparency=NumberSequence.new(if j==1 then .35 else 0)})
+					animate(function(t)
+						local pulse=width*(1-t*t)*(.85+.15*math.cos(t*48))
+						bolt.Width0,bolt.Width1=pulse,pulse
+					end)
+				end
+			end
+		end
+		local bucket=-1
+		animate(function(t)
+			local tick=math.floor(t*seconds*22)
+			if bucket==tick then return end
+			bucket=tick
+			local rng=Random.new(379+tick)
+			for i=1,n-1 do
+				local u=i/n
+				local radius=math.min(delta.Magnitude*.12,size*2)*math.sin(math.pi*u)
+				local angle=if kind=="NovaBeam" then u*math.pi*6+tick*.45 else rng:NextNumber(0,math.pi*2)
+				local offset=V(math.cos(angle),math.sin(angle),0)*radius*rng:NextNumber(.5,1)
+				nodes[i].Position=frame:PointToObjectSpace(frame.Position+delta*u+look:VectorToWorldSpace(offset))
+			end
+		end)
+	elseif kind=="Mesh" then
+		local mesh=make("SpecialMesh",origin,{})
+		if p.asset~="" then
+			mesh.MeshType=Enum.MeshType.FileMesh
+			mesh.MeshId=p.asset
+		else
+			mesh.MeshType=Enum.MeshType.FileMesh
+			mesh.MeshId="rbxasset://models/MaterialManager/smooth_sphere.mesh"
+		end
+		origin.Size=Vector3.one
+		animate(function(t)
+			mesh.Scale=V(5,.35,5)*size*(.2+t*2)
+			origin.CFrame=frame*CF(0,3*t*size,0)*CFrame.Angles(0,5*t,0)
+			origin.Transparency=t*t
+		end)
+	elseif kind=="Trail" then
+		local a=make("Attachment",origin,{Position=V(0,-.3*size,0)})
+		local b=make("Attachment",origin,{Position=V(0,3*size,0)})
+		make("Trail",origin,{Attachment0=a,Attachment1=b,Color=ColorSequence.new(white,tint),
+			WidthScale=NumberSequence.new(1,0),Transparency=NumberSequence.new(.05,1),LightEmission=1,
+			MinLength=.02,Lifetime=math.min(seconds*.45,.4),FaceCamera=true})
+		animate(function(t)
+			local angle=math.min(1,t/.65)*4-2
+			origin.CFrame=frame*CFrame.Angles(.55,0,angle)*CF(0,2*size,0)
+		end)
+	elseif kind=="Charge" then
+		local core=glow(frame,.1,white)
+		local shell=glow(frame,.1,tint)
+		shell.Transparency=.53
+		animate(function(t)
+			local r=size*(.12+2*t)*(.95+.05*math.sin(t*42))
+			core.Size=Vector3.one*r
+			shell.Size=Vector3.one*r*1.42
+			core.CFrame=origin.CFrame
+			shell.CFrame=origin.CFrame
+		end)
+		for i=1,math.min(q.sides,16) do
+			local mote=glow(frame,.17*size,tint)
+			animate(function(t)
+				local u=(t*2+i*.618)%1
+				local a=i*2.4+t*5
+				mote.CFrame=origin.CFrame*CF(V(math.cos(a),math.sin(a*2),math.sin(a))*size*(1-u)*5)
+				mote.Transparency=math.abs(2*u-1)
+			end)
+		end
+	elseif kind=="Debris" or kind=="Supernova" then
+		local hit=workspace:Raycast(frame.Position+Vector3.yAxis*2,-Vector3.yAxis*32)
+		local center=if hit then hit.Position else frame.Position
+		local rockColor=if hit and hit.Instance:IsA("BasePart") then hit.Instance.Color else Color3.fromRGB(64,59,74)
+		local n=if q.sides>=24 then 16 else 8
+		local rng=Random.new(601)
+		for i=1,n do
+			local a=2*math.pi*i/n
+			local axis=CF(center)*CFrame.Angles(0,a,0)
+			local h=rng:NextNumber(3,8)
+			local r=rng:NextNumber(3,6)
+			local rock=part(root,axis,rockColor,0)
+			rock.Material=Enum.Material.Slate
+			local crack=part(root,axis,tint,0)
+			animate(function(t)
+				local k=math.max(.02,1-t^4)*size
+				rock.Size=V(.75,.55,1.15)*k
+				rock.CFrame=axis*CF(0,size*(.2+4*t*(1-t)*h),-r*size*(.5+t))*CFrame.Angles(t*8,a,4*t)
+				crack.Size=V(.075,.04,r)*k
+				crack.CFrame=axis*CF(0,.04,-r*k*.55)
+				crack.Transparency=t
+			end)
+		end
+	elseif kind=="Impact" then
+		local flash=make("ColorCorrectionEffect",workspace.CurrentCamera,{Name="AnimeFXImpact",TintColor=white:Lerp(tint,.28)})
+		table.insert(cleanup,function() flash:Destroy() end)
+		animate(function(t)
+			local u=math.max(0,1-t*seconds/.16)
+			flash.Contrast=u*.65
+			flash.Brightness=u*.18
+			flash.Saturation=-u
+		end)
+	elseif kind=="Shake" then
+		local cam=workspace.CurrentCamera
+		local last,base
+		local function restore()
+			if last and cam.CFrame==last then cam.CFrame=base end
+		end
+		table.insert(cleanup,restore)
+		animate(function(t)
+			restore()
+			base=cam.CFrame
+			local amp=math.min(.28,.085*size)*(1-t)^2
+			cam.CFrame=base*CF(math.sin(73*t)*amp,math.sin(97*t)*amp,0)
+			last=cam.CFrame
+		end)
+	elseif kind=="Sound" then
+		local sound=make("Sound",origin,{Volume=p.volume,RollOffMaxDistance=160,
+			SoundId=if p.asset=="" then "rbxasset://sounds/impact_explosion_03.mp3" else p.asset})
+		sound:Play()
+	end
+end
+
+local function render(root, kind, frame, target, p, quality, cleanup)
+	local original=kind
+	kind=if kind=="NovaBeam" then "Beam" elseif kind=="Supernova" then "Explosion" else kind
 	local size, tint = p.size, p.color
 	local updates = {}
 	local function animate(fn)
@@ -54,6 +216,7 @@ local function render(root, kind, frame, target, p, quality)
 		table.insert(updates, fn)
 	end
 	local origin = part(root, frame, tint, 1)
+	advanced(root,origin,original,frame,target,p,quality,animate,cleanup)
 	local function ribbon(a, b, width, tip, color, alpha, curve)
 		local beam = make("Beam", origin, {
 			Attachment0=a, Attachment1=b, FaceCamera=true, Segments=quality.sides,
@@ -102,7 +265,7 @@ local function render(root, kind, frame, target, p, quality)
 			flash.Transparency = u
 		end)
 	end
-	if kind ~= "Shockwave" and kind ~= "Slash" then
+	if kind=="Particles" or kind=="Flipbook" or kind=="Aura" or kind=="Beam" or kind=="Explosion" or kind=="Transform" then
 		local aura = kind == "Aura" or kind == "Transform"
 		local count = math.max(1,math.floor(p.count*quality.density))
 		local life = math.min(p.duration*0.55,0.8)
@@ -119,6 +282,11 @@ local function render(root, kind, frame, target, p, quality)
 			Lifetime=NumberRange.new(life*0.5,life), Drag=2,
 			Rotation=NumberRange.new(-180,180), RotSpeed=NumberRange.new(-140,140),
 		})
+		if kind=="Flipbook" then
+			emitter.Texture=if p.asset=="" then "rbxasset://textures/particles/sparkles_main.dds" else p.asset
+			emitter.FlipbookLayout=Enum.ParticleFlipbookLayout["Grid"..p.grid.."x"..p.grid]
+			emitter.FlipbookMode=Enum.ParticleFlipbookMode.OneShot
+		end
 		emitter:Emit(count)
 		if aura then
 			animate(function(t) emitter.Enabled = t*p.duration < p.duration-life end)
@@ -152,7 +320,7 @@ function FX.new(profile)
 		local distance = 0
 		if camera then
 			local offset = camera.CFrame.Position-frame.Position
-			if kind=="Beam" then
+			if lines[kind] then
 				assert(typeof(target)=="Vector3", "Beam needs endpoint")
 				local line = target-frame.Position
 				if line.Magnitude > 0 then
@@ -161,14 +329,19 @@ function FX.new(profile)
 			end
 			distance = offset.Magnitude
 		end
-		if kind=="Beam" then
+		if lines[kind] then
 			assert(typeof(target)=="Vector3" and (target-frame.Position).Magnitude > 0.01, "Invalid beam")
 		end
 		if live >= quality.limit then return nil, "budget" end
 		if distance > quality.distance then return nil, "distance" end
 		local root = make("Folder", workspace, {Name="AnimeFX_"..kind, Archivable=false})
-		local ok, step = pcall(render,root,kind,frame,target,p,quality)
-		if not ok then root:Destroy() error(step,2) end
+		local cleanup={}
+		local function release()
+			for _,fn in ipairs(cleanup) do fn() end
+			root:Destroy()
+		end
+		local ok, step = pcall(render,root,kind,frame,target,p,quality,cleanup)
+		if not ok then release() error(step,2) end
 		local handle, connection, elapsed = {}, nil, 0
 		active[handle] = true
 		live += 1
@@ -177,15 +350,15 @@ function FX.new(profile)
 			active[self] = nil
 			live -= 1
 			if connection then connection:Disconnect() end
-			root:Destroy()
+			release()
 		end
-		local follow = (kind=="Aura" or kind=="Transform") and anchor
+		local follow = (kind=="Charge" or kind=="Aura" or kind=="Transform") and anchor
 		connection = game:GetService("RunService").Heartbeat:Connect(function(dt)
 			elapsed += dt
 			if elapsed >= p.duration or not root.Parent or (follow and not follow:IsDescendantOf(workspace)) then
 				handle:stop()
 			else
-				step(elapsed/p.duration,follow)
+				step(curves[p.curve](elapsed/p.duration),follow)
 			end
 		end)
 		return handle
