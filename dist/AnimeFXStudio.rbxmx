@@ -1,7 +1,7 @@
 <roblox version="4"><External>null</External><External>nil</External><Item class="Script" referent="RBXAnimeFXStudio"><Properties><string name="Name">AnimeFXStudio</string><ProtectedString name="Source"><![CDATA[local FX = require(script.AnimeFX)
 local selection = game:GetService("Selection")
 local button = plugin:CreateToolbar("AnimeFX"):CreateButton("AnimeFX Studio","Open effect designer","","AnimeFX")
-local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right,false,false,320,510,240,280)
+local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right,false,false,390,700,300,320)
 local panel = plugin:CreateDockWidgetPluginGuiAsync("AnimeFXStudioDesigner",info)
 panel.Title = "AnimeFX Studio"
 button.Click:Connect(function() panel.Enabled = not panel.Enabled end)
@@ -75,7 +75,9 @@ for _, control in ipairs(controls) do
 	control:GetPropertyChangedSignal("Text"):Connect(invalidate)
 end
 params:GetPropertyChangedSignal("Text"):Connect(invalidate)
-local selectionChanged = selection.SelectionChanged:Connect(invalidate)
+local selectionChanged = selection.SelectionChanged:Connect(function()
+	if list.Visible then invalidate() else copy.Text="" end
+end)
 local function pivot(obj)
 	assert(obj and (obj:IsA("BasePart") or obj:IsA("Model")) and obj:IsDescendantOf(workspace),"Select a part or model in Workspace")
 	return obj:GetPivot()
@@ -114,6 +116,315 @@ plugin.Unloading:Connect(function()
 	selectionChanged:Disconnect()
 	reset()
 end)
+
+-- Timeline mode and Quick mode share the same dock and preview ownership.
+local function buildTimeline()
+	local bg=Color3.fromHex("101321")
+	local tile=Color3.fromHex("252D45")
+	local cyan=Color3.fromHex("72E4FF")
+	local violet=Color3.fromHex("5149C9")
+	local function widget(class,parent,name,text)
+		local v=Instance.new(class)
+		v.Name=name
+		v.BorderSizePixel=0
+		v.BackgroundColor3=tile
+		v.Parent=parent
+		if text then
+			v.Text=text
+			v.TextColor3=Color3.fromHex("EFF4FF")
+			v.TextSize=13
+			v.TextWrapped=true
+			v.Font=Enum.Font.GothamMedium
+		end
+		Instance.new("UICorner",v).CornerRadius=UDim.new(0,5)
+		return v
+	end
+	local header=widget("Frame",panel,"Views")
+	header.BackgroundColor3=bg
+	header.Size=UDim2.new(1,0,0,38)
+	local page=widget("ScrollingFrame",panel,"Timeline")
+	page.BackgroundColor3=bg
+	page.CanvasSize=UDim2.new()
+	page.AutomaticCanvasSize=Enum.AutomaticSize.Y
+	page.ScrollBarThickness=5
+	for _,view in {list,page} do
+		view.Position=UDim2.fromOffset(0,38)
+		view.Size=UDim2.new(1,0,1,-38)
+	end
+	local function fit(v,i,n)
+		v.Size=UDim2.new(1/n,-5,1,-4)
+		v.Position=UDim2.new((i-1)/n,2,0,2)
+		return v
+	end
+	local quick=fit(widget("TextButton",header,"Quick","Quick"),1,2)
+	local timeline=fit(widget("TextButton",header,"Timeline","Timeline"),2,2)
+	local flow=Instance.new("UIListLayout",page)
+	flow.SortOrder=Enum.SortOrder.LayoutOrder
+	flow.HorizontalAlignment=Enum.HorizontalAlignment.Center
+	local lineNo=0
+	local function line(name,h)
+		lineNo+=1
+		local f=widget("Frame",page,name)
+		f.BackgroundTransparency=1
+		f.LayoutOrder=lineNo
+		f.Size=UDim2.new(1,-16,0,h or 34)
+		return f
+	end
+	local function buttonRow(name,labels)
+		local f=line(name)
+		local buttons={}
+		for i,label in ipairs(labels) do
+			buttons[i]=fit(widget("TextButton",f,label,label),i,#labels)
+			buttons[i].TextScaled=true
+			buttons[i].TextWrapped=false
+			Instance.new("UITextSizeConstraint",buttons[i]).MaxTextSize=13
+		end
+		return table.unpack(buttons)
+	end
+	local function label(name,title)
+		local v=fit(widget("TextLabel",line(name,27),"Caption",title),1,1)
+		v.TextXAlignment=Enum.TextXAlignment.Left
+		v.BackgroundTransparency=1
+		v.TextColor3=cyan
+		return v
+	end
+	local title=label("Title","")
+	local play,loop,stop=buttonRow("Transport",{"Play","Live off","Stop"})
+	play.BackgroundColor3=violet
+	local message=fit(widget("TextLabel",line("Status",44),"Info","Select a source and optionally a target."),1,1)
+	message.TextSize=12
+	local undo,redo=buttonRow("History",{"Undo","Redo"})
+	local export,import=buttonRow("ExchangeButtons",{"Export","Import"})
+	label("Library","ATTACK PRESETS")
+	local storm,solar,blade=buttonRow("Presets",{"Storm","Solar","Blade"})
+	local scaleLabel=label("Scale","")
+	local tracks=line("Tracks",120)
+	local add,duplicate,remove=buttonRow("Actions",{"+ Layer","Clone","Remove"})
+	local kindButton,anchor,curve=buttonRow("Layer",{"Kind","Anchor","Curve"})
+	local swatch=label("Tint","COLOR")
+	local chips=line("Colors",29)
+	local inputFields={}
+	local function inputs(name,keys,h)
+		local f=line(name,h or 50)
+		for i,key in ipairs(keys) do
+			local cell=fit(widget("Frame",f,key),i,#keys)
+			local caption=widget("TextLabel",cell,"Caption",key:upper())
+			caption.Size=UDim2.new(1,0,0,16)
+			caption.TextScaled=true
+			caption.TextWrapped=false
+			Instance.new("UITextSizeConstraint",caption).MaxTextSize=10
+			caption.TextColor3=cyan
+			local box=widget("TextBox",cell,"Value","")
+			box.ClearTextOnFocus=false
+			box.TextWrapped=false
+			box.Position=UDim2.fromOffset(0,16)
+			box.Size=UDim2.new(1,0,1,-16)
+			box.BackgroundColor3=Color3.fromHex("192039")
+			inputFields[key]=box
+		end
+	end
+	inputs("Time",{"at","duration","size"})
+	inputs("Style",{"color","count","priority"})
+	inputs("Media",{"asset","grid","volume"})
+	local budget=buttonRow("Quality",{"Budget  /  PC"})
+	label("Exchange","ATTACK JSON   /   select all to copy or paste")
+	local json=fit(widget("TextBox",line("JSON",158),"Document",""),1,1)
+	json.MultiLine=true
+	json.ClearTextOnFocus=false
+	json.Font=Enum.Font.Code
+	json.TextSize=12
+	json.TextYAlignment=Enum.TextYAlignment.Top
+	json.PlaceholderText="Export fills this box. Paste a complete document here and click Import."
+	local types={"NovaBeam","Lightning","Charge","Supernova","Debris","Impact","Shake","Sound","Trail","Mesh","Flipbook","Beam","Slash","Aura","Transform","Explosion","Shockwave","Particles"}
+	local curveNames={"Linear","In","Out","Smooth"}
+	local function layer(effect,at,duration,color,where)
+		return {kind=effect,at=at,duration=duration,size=1,count=40,priority=1,color=color,anchor=where or "source",curve="Linear"}
+	end
+	local blue,orange,purple="39DFFF","FF773F","C180FF"
+	local library={
+		{name="Storm",version=1,layers={layer("Charge",0,.65,blue),layer("NovaBeam",.55,1,blue),layer("Lightning",.65,.5,purple),layer("Explosion",.75,.75,blue,"target")}},
+		{name="Solar",version=1,layers={layer("Charge",0,.8,orange),layer("Supernova",.72,1.2,orange,"target"),layer("Sound",.72,1.3,orange,"target"),layer("Shake",.72,.35,orange,"target")}},
+		{name="Blade",version=1,layers={layer("Trail",0,.65,purple),layer("Slash",.08,.5,purple),layer("Impact",.28,.16,blue),layer("Particles",.27,.65,purple)}},
+	}
+	local doc=FX.decode(FX.encode(library[1]))
+	local selected=1
+	local history,future={},{}
+	local quality="PC"
+	local playing,live,position=nil,false,nil
+	local function halt()
+		reset()
+		playing=nil
+		if position then position.Visible=false end
+	end
+	local function run()
+		halt()
+		local ok,err=pcall(function()
+			local chosen=selection:Get()
+			local cf=pivot(chosen[1])
+			local endpoint=if chosen[2] then pivot(chosen[2]).Position else cf.Position+cf.LookVector*24
+			current=FX.new(quality)
+			playing=current:attack(doc,cf,endpoint)
+			message.Text="Previewing "..#doc.layers.." layers"
+		end)
+		if not ok then halt() message.Text=tostring(err):gsub("^.-:%d+: ","") end
+	end
+	local function refresh()
+		halt()
+		title.Text=doc.name.."    /    "..#doc.layers.." layers"
+		local defaults={Azure=.55,Ember=.7,Orchid=.42}
+		local function seconds(l) return l.duration or defaults[l.preset or "Azure"] or .55 end
+		local maxTime=0
+		for _,l in ipairs(doc.layers) do maxTime=math.max(maxTime,l.at+seconds(l)) end
+		scaleLabel.Text=string.format("TIME    0 – %.2f s",maxTime)
+		tracks:ClearAllChildren()
+		tracks.Size=UDim2.new(1,-16,0,28*#doc.layers)
+		for i,l in ipairs(doc.layers) do
+			local r=widget("TextButton",tracks,"Layer"..i,"")
+			r.Size=UDim2.new(1,0,0,26)
+			r.Position=UDim2.fromOffset(0,(i-1)*28)
+			r.BackgroundColor3=if i==selected then violet else tile
+			local bar=widget("Frame",r,"Span")
+			bar.Position=UDim2.new(l.at/maxTime,0,1,-5)
+			bar.Size=UDim2.new(seconds(l)/maxTime,0,0,4)
+			bar.BackgroundColor3=Color3.fromHex(l.color or blue)
+			r.Text=string.format("%02d    %s    %.2f s",i,l.kind,l.at)
+			r.Activated:Connect(function() selected=i refresh() end)
+		end
+		position=widget("Frame",tracks,"Playhead")
+		position.Size=UDim2.new(0,2,1,0)
+		position.BackgroundColor3=Color3.new(1,1,1)
+		position.ZIndex=4
+		position.Visible=false
+		local l=doc.layers[selected]
+		kindButton.Text=l.kind
+		anchor.Text=l.anchor or "source"
+		curve.Text=l.curve or "Linear"
+		swatch.Text="LAYER "..selected.."    /    "..(l.color or l.preset or "Azure")
+		swatch.TextColor3=Color3.fromHex(l.color or blue)
+		for key,box in pairs(inputFields) do box.Text=tostring(l[key] or "") end
+		if live and page.Visible and panel.Enabled then run() end
+	end
+	local function snapshot() return {data=FX.encode(doc),selected=selected} end
+	local function commit(change)
+		local previous=snapshot()
+		local copyDoc=FX.decode(previous.data)
+		local ok,idx=pcall(change,copyDoc,copyDoc.layers[selected])
+		if not ok then message.Text=tostring(idx) return end
+		local valid,err=FX.validate(copyDoc)
+		if not valid then message.Text=err return end
+		table.insert(history,previous)
+		if #history>60 then table.remove(history,1) end
+		table.clear(future)
+		doc,selected=copyDoc,idx or selected
+		message.Text="Updated "..doc.name
+		refresh()
+	end
+	local function travel(from,to)
+		local entry=table.remove(from)
+		if not entry then return end
+		table.insert(to,snapshot())
+		doc,selected=FX.decode(entry.data),entry.selected
+		message.Text="Restored "..doc.name
+		refresh()
+	end
+	undo.Activated:Connect(function() travel(history,future) end)
+	redo.Activated:Connect(function() travel(future,history) end)
+	for i,b in ipairs({storm,solar,blade}) do
+		b.Activated:Connect(function()
+			commit(function(d) local presetDoc=FX.decode(FX.encode(library[i])) d.name,d.layers=presetDoc.name,presetDoc.layers return 1 end)
+		end)
+	end
+	local function nextOf(values,v) return values[(table.find(values,v) or 0)%#values+1] end
+	kindButton.Activated:Connect(function()
+		commit(function(_,l)
+			l.kind=nextOf(types,l.kind)
+			l.asset=nil
+			if l.kind=="Lightning" or l.kind=="NovaBeam" or l.kind=="Beam" then l.anchor="source" end
+		end)
+	end)
+	curve.Activated:Connect(function() commit(function(_,l) l.curve=nextOf(curveNames,l.curve or "Linear") end) end)
+	anchor.Activated:Connect(function() commit(function(_,l) l.anchor=if l.anchor=="target" then "source" else "target" end) end)
+	add.Activated:Connect(function() commit(function(d,l)
+		table.insert(d.layers,layer("Particles",l.at,.5,l.color or blue))
+		return #d.layers
+	end) end)
+	duplicate.Activated:Connect(function() commit(function(d,l)
+		table.insert(d.layers,selected+1,table.clone(l)) return selected+1
+	end) end)
+	remove.Activated:Connect(function() commit(function(d)
+		table.remove(d.layers,selected) return math.min(selected,#d.layers)
+	end) end)
+	for i,hex in ipairs({blue,"3CF7B1","D3FC53","FFCB56",orange,"FF5180",purple,"FFFFFF"}) do
+		local chip=fit(widget("TextButton",chips,hex,""),i,8)
+		chip.BackgroundColor3=Color3.fromHex(hex)
+		chip.Activated:Connect(function() commit(function(_,l) l.color=hex end) end)
+	end
+	for k,box in pairs(inputFields) do
+		box.FocusLost:Connect(function()
+			local raw=box.Text:match("^%s*(.-)%s*$")
+			if raw==tostring(doc.layers[selected][k] or "") then return end
+			commit(function(_,l)
+				if raw=="" then l[k]=nil
+				elseif k=="color" then l.color=raw:gsub("^#",""):upper()
+				elseif k=="asset" then l.asset=if raw:match("^%d+$") then "rbxassetid://"..raw else raw
+				else l[k]=assert(tonumber(raw),"Enter a number") end
+			end)
+			box.Text=tostring(doc.layers[selected][k] or "")
+		end)
+	end
+	budget.Activated:Connect(function()
+		quality=if quality=="PC" then "Mobile" else "PC"
+		budget.Text="Budget  /  "..quality
+		refresh()
+	end)
+	export.Activated:Connect(function()
+		json.Text=FX.encode(doc)
+		message.Text="Exported JSON below. Select all and copy."
+	end)
+	import.Activated:Connect(function()
+		commit(function(d)
+			local loaded=FX.decode(json.Text)
+			d.name,d.layers=loaded.name,loaded.layers
+			return 1
+		end)
+	end)
+	local function toggle(on)
+		live=on
+		loop.Text=if live then "Live on" else "Live off"
+	end
+	play.Activated:Connect(run)
+	stop.Activated:Connect(function() toggle(false) halt() message.Text="Stopped" end)
+	loop.Activated:Connect(function() toggle(not live) if live then run() else halt() end end)
+	local function showTimeline(open)
+		toggle(false)
+		halt()
+		page.Visible,list.Visible=open,not open
+		quick.BackgroundColor3=if open then tile else violet
+		timeline.BackgroundColor3=if open then violet else tile
+		if open then refresh() end
+	end
+	quick.Activated:Connect(function() showTimeline(false) end)
+	timeline.Activated:Connect(function() showTimeline(true) end)
+	showTimeline(true)
+	local selectedSignal=selection.SelectionChanged:Connect(function()
+		if page.Visible then halt() if live and panel.Enabled then run() end end
+	end)
+	local tick=game:GetService("RunService").Heartbeat:Connect(function()
+		if not page.Visible or not panel.Enabled or not playing then return end
+		position.Visible=true
+		position.Position=UDim2.fromScale(math.min(playing.elapsed/playing.duration,1),0)
+		if playing.finished then
+			message.Text=string.format("%d played   /   %d skipped",playing.played,playing.skipped)
+			halt()
+			if live then run() end
+		end
+	end)
+	panel:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if not panel.Enabled then toggle(false) halt() end
+	end)
+	plugin.Unloading:Connect(function() selectedSignal:Disconnect() tick:Disconnect() halt() end)
+end
+buildTimeline()
 ]]></ProtectedString></Properties><Item class="ModuleScript" referent="RBXAnimeFX"><Properties><string name="Name">AnimeFX</string><ProtectedString name="Source"><![CDATA[-- Visual effects only. All positions are in world space.
 local FX = {}
 local V, CF = Vector3.new, CFrame.new
@@ -414,6 +725,65 @@ local function render(root, kind, frame, target, p, quality, cleanup)
 	end
 end
 
+-- Versioned attack documents contain data only. No script evaluation or module IDs.
+local fields={kind=true,at=true,anchor=true,preset=true,size=true,count=true,duration=true,
+	color=true,curve=true,asset=true,volume=true,grid=true,priority=true}
+local function layerOptions(layer)
+	local options={}
+	for key,value in pairs(layer) do
+		assert(fields[key],"Unknown layer field "..tostring(key))
+		if key~="kind" and key~="at" and key~="anchor" and key~="preset" then options[key]=value end
+	end
+	if options.color~=nil then
+		assert(type(options.color)=="string" and options.color:match("^%x%x%x%x%x%x$"),"Expected RRGGBB")
+		options.color=Color3.fromHex(options.color)
+	end
+	return configure(assert(presets[layer.preset or "Azure"],"Unknown preset"),options)
+end
+local function compile(doc)
+	assert(type(doc)=="table" and doc.version==1,"Expected version 1")
+	for k in pairs(doc) do assert(k=="version" or k=="name" or k=="layers","Unknown document field "..tostring(k)) end
+	assert(type(doc.name)=="string" and #doc.name>0 and #doc.name<=60,"Name must have 1–60 bytes")
+	assert(type(doc.layers)=="table" and #doc.layers>=1 and #doc.layers<=32,"Use 1–32 layers")
+	for i in pairs(doc.layers) do assert(type(i)=="number" and i%1==0 and i>=1 and i<=#doc.layers,"Use an array") end
+	local events={}
+	local length=0
+	for i=1,#doc.layers do
+		local l=doc.layers[i]
+		local ok,result=pcall(function()
+			assert(type(l)=="table" and kinds[l.kind],"Unknown effect")
+			assert(type(l.at)=="number" and l.at>=0 and l.at<=30,"Start outside 0..30")
+			assert(l.anchor==nil or l.anchor=="source" or l.anchor=="target","Invalid anchor")
+			assert(not lines[l.kind] or l.anchor~="target","Lines start at source")
+			assert(l.preset==nil or type(l.preset)=="string","Invalid preset")
+			return layerOptions(l)
+		end)
+		if not ok then error("Layer "..i.." / "..tostring(result):gsub("^.-:%d+: ",""),0) end
+		events[i]={at=l.at,kind=l.kind,anchor=l.anchor,options=result,index=i}
+		length=math.max(length,l.at+result.duration)
+	end
+	table.sort(events,function(a,b)
+		if a.at==b.at then return a.index<b.index end
+		return a.at<b.at
+	end)
+	return events,length
+end
+function FX.validate(doc)
+	local ok,value=pcall(compile,doc)
+	if not ok then return false,tostring(value) end
+	return true
+end
+function FX.decode(raw)
+	assert(type(raw)=="string" and #raw<=32768,"JSON limit is 32 KiB")
+	local doc=game:GetService("HttpService"):JSONDecode(raw)
+	compile(doc)
+	return doc
+end
+function FX.encode(doc)
+	compile(doc)
+	return game:GetService("HttpService"):JSONEncode(doc)
+end
+
 function FX.new(profile)
 	if not profile then
 		local input = game:GetService("UserInputService")
@@ -480,6 +850,59 @@ function FX.new(profile)
 		return handle
 	end
 
+	local sequences={}
+	function engine:attack(doc,source,target)
+		assert(not closed,"Closed engine")
+		local events,length=compile(doc)
+		local isPart=typeof(source)=="Instance" and source:IsA("BasePart")
+		assert(isPart or typeof(source)=="Vector3" or typeof(source)=="CFrame","Invalid source")
+		local pos=if typeof(source)=="Vector3" then source else source.Position
+		for _,event in ipairs(events) do
+			if event.anchor=="target" or lines[event.kind] then
+				assert(typeof(target)=="Vector3","Attack needs a target")
+				if lines[event.kind] then assert((target-pos).Magnitude>.01,"Endpoints overlap") end
+			end
+		end
+		local track={duration=length,elapsed=0,skipped=0,played=0,finished=false}
+		local handles={}
+		local cursor=1
+		local connection
+		local function finish()
+			sequences[track]=nil
+			if connection then connection:Disconnect() end
+			track.finished=true
+		end
+		function track:stop()
+			finish()
+			for _,h in ipairs(handles) do h:stop() end
+		end
+		local function advance(dt)
+			if isPart and not source:IsDescendantOf(workspace) then track:stop() return end
+			track.elapsed+=dt
+			while events[cursor] and events[cursor].at<=track.elapsed do
+				local e=events[cursor]
+				cursor+=1
+				local at=if e.anchor=="target" then target else source
+				local h=engine:play(e.kind,at,target,"Azure",e.options)
+				if h then
+					table.insert(handles,h)
+					track.played+=1
+				else
+					track.skipped+=1
+				end
+			end
+			if track.elapsed>=length then finish() end
+		end
+		sequences[track]=true
+		local function update(dt)
+			local ok,err=pcall(advance,dt)
+			if not ok then track:stop() error(err,0) end
+		end
+		update(0)
+		if not track.finished then connection=game:GetService("RunService").Heartbeat:Connect(update) end
+		return track
+	end
+
 	function engine:bind(track, marker, callback)
 		assert(not closed and type(callback)=="function")
 		local connection = track:GetMarkerReachedSignal(marker):Connect(callback)
@@ -491,6 +914,7 @@ function FX.new(profile)
 	end
 
 	function engine:clear()
+		for track in pairs(sequences) do track:stop() end
 		for h in pairs(active) do h:stop() end
 	end
 

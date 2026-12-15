@@ -298,6 +298,65 @@ local function render(root, kind, frame, target, p, quality, cleanup)
 	end
 end
 
+-- Versioned attack documents contain data only. No script evaluation or module IDs.
+local fields={kind=true,at=true,anchor=true,preset=true,size=true,count=true,duration=true,
+	color=true,curve=true,asset=true,volume=true,grid=true,priority=true}
+local function layerOptions(layer)
+	local options={}
+	for key,value in pairs(layer) do
+		assert(fields[key],"Unknown layer field "..tostring(key))
+		if key~="kind" and key~="at" and key~="anchor" and key~="preset" then options[key]=value end
+	end
+	if options.color~=nil then
+		assert(type(options.color)=="string" and options.color:match("^%x%x%x%x%x%x$"),"Expected RRGGBB")
+		options.color=Color3.fromHex(options.color)
+	end
+	return configure(assert(presets[layer.preset or "Azure"],"Unknown preset"),options)
+end
+local function compile(doc)
+	assert(type(doc)=="table" and doc.version==1,"Expected version 1")
+	for k in pairs(doc) do assert(k=="version" or k=="name" or k=="layers","Unknown document field "..tostring(k)) end
+	assert(type(doc.name)=="string" and #doc.name>0 and #doc.name<=60,"Name must have 1–60 bytes")
+	assert(type(doc.layers)=="table" and #doc.layers>=1 and #doc.layers<=32,"Use 1–32 layers")
+	for i in pairs(doc.layers) do assert(type(i)=="number" and i%1==0 and i>=1 and i<=#doc.layers,"Use an array") end
+	local events={}
+	local length=0
+	for i=1,#doc.layers do
+		local l=doc.layers[i]
+		local ok,result=pcall(function()
+			assert(type(l)=="table" and kinds[l.kind],"Unknown effect")
+			assert(type(l.at)=="number" and l.at>=0 and l.at<=30,"Start outside 0..30")
+			assert(l.anchor==nil or l.anchor=="source" or l.anchor=="target","Invalid anchor")
+			assert(not lines[l.kind] or l.anchor~="target","Lines start at source")
+			assert(l.preset==nil or type(l.preset)=="string","Invalid preset")
+			return layerOptions(l)
+		end)
+		if not ok then error("Layer "..i.." / "..tostring(result):gsub("^.-:%d+: ",""),0) end
+		events[i]={at=l.at,kind=l.kind,anchor=l.anchor,options=result,index=i}
+		length=math.max(length,l.at+result.duration)
+	end
+	table.sort(events,function(a,b)
+		if a.at==b.at then return a.index<b.index end
+		return a.at<b.at
+	end)
+	return events,length
+end
+function FX.validate(doc)
+	local ok,value=pcall(compile,doc)
+	if not ok then return false,tostring(value) end
+	return true
+end
+function FX.decode(raw)
+	assert(type(raw)=="string" and #raw<=32768,"JSON limit is 32 KiB")
+	local doc=game:GetService("HttpService"):JSONDecode(raw)
+	compile(doc)
+	return doc
+end
+function FX.encode(doc)
+	compile(doc)
+	return game:GetService("HttpService"):JSONEncode(doc)
+end
+
 function FX.new(profile)
 	if not profile then
 		local input = game:GetService("UserInputService")
@@ -364,6 +423,59 @@ function FX.new(profile)
 		return handle
 	end
 
+	local sequences={}
+	function engine:attack(doc,source,target)
+		assert(not closed,"Closed engine")
+		local events,length=compile(doc)
+		local isPart=typeof(source)=="Instance" and source:IsA("BasePart")
+		assert(isPart or typeof(source)=="Vector3" or typeof(source)=="CFrame","Invalid source")
+		local pos=if typeof(source)=="Vector3" then source else source.Position
+		for _,event in ipairs(events) do
+			if event.anchor=="target" or lines[event.kind] then
+				assert(typeof(target)=="Vector3","Attack needs a target")
+				if lines[event.kind] then assert((target-pos).Magnitude>.01,"Endpoints overlap") end
+			end
+		end
+		local track={duration=length,elapsed=0,skipped=0,played=0,finished=false}
+		local handles={}
+		local cursor=1
+		local connection
+		local function finish()
+			sequences[track]=nil
+			if connection then connection:Disconnect() end
+			track.finished=true
+		end
+		function track:stop()
+			finish()
+			for _,h in ipairs(handles) do h:stop() end
+		end
+		local function advance(dt)
+			if isPart and not source:IsDescendantOf(workspace) then track:stop() return end
+			track.elapsed+=dt
+			while events[cursor] and events[cursor].at<=track.elapsed do
+				local e=events[cursor]
+				cursor+=1
+				local at=if e.anchor=="target" then target else source
+				local h=engine:play(e.kind,at,target,"Azure",e.options)
+				if h then
+					table.insert(handles,h)
+					track.played+=1
+				else
+					track.skipped+=1
+				end
+			end
+			if track.elapsed>=length then finish() end
+		end
+		sequences[track]=true
+		local function update(dt)
+			local ok,err=pcall(advance,dt)
+			if not ok then track:stop() error(err,0) end
+		end
+		update(0)
+		if not track.finished then connection=game:GetService("RunService").Heartbeat:Connect(update) end
+		return track
+	end
+
 	function engine:bind(track, marker, callback)
 		assert(not closed and type(callback)=="function")
 		local connection = track:GetMarkerReachedSignal(marker):Connect(callback)
@@ -375,6 +487,7 @@ function FX.new(profile)
 	end
 
 	function engine:clear()
+		for track in pairs(sequences) do track:stop() end
 		for h in pairs(active) do h:stop() end
 	end
 
