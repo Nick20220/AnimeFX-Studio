@@ -6,6 +6,8 @@ The toolkit uses native beams, neon geometry and the default Roblox particle tex
 
 ## Get started
 
+- [Download v0.1.0](https://github.com/Nick20220/AnimeFX-Studio/releases/tag/v0.1.0) or [read the Studio test results](docs/TESTS-v0.1.0.md)
+- [Watch the seven-effect demo](https://github.com/Nick20220/AnimeFX-Studio/releases/download/v0.1.0/AnimeFX-v0.1.0.mp4) or [download the gallery place](https://github.com/Nick20220/AnimeFX-Studio/releases/download/v0.1.0/AnimeFXGallery.rbxlx). Open the place in Studio and press Play. The [gallery script](examples/Gallery.client.luau) controls the camera while it loops.
 - [Energy beam quick-start](docs/QUICKSTART.md)
 - [AI coding assistant guide](docs/AI_GUIDE.md)
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
@@ -20,6 +22,8 @@ Early preview: physical mobile benchmarks and real animation-marker timing are n
 3. Remove the showcase when you integrate your own effects. Keep one shared engine per client so all attacks share a budget.
 
 ## Optional Studio designer
+
+On Windows, copy the release file `AnimeFXStudio.rbxmx` into `%LOCALAPPDATA%\Roblox\Plugins` and open a new Studio session. Use **Plugins → AnimeFX**. Install only one copy. The following Studio workflow is an alternative.
 
 In edit mode, insert [AnimeFXStudio.rbxmx](dist/AnimeFXStudio.rbxmx) into **ServerStorage**. The resulting Script should contain an AnimeFX ModuleScript. Right-click the parent Script and choose **Save as Local Plugin**. Keep its child attached. Remove the temporary Script from ServerStorage after installation. Restart Studio if the AnimeFX toolbar is missing.
 
@@ -109,6 +113,6 @@ For a designer regression check, select two parts and preview Beam. Switch to Sl
 
 ### Contributing
 
-Edit files under src, rebuild both XML packages and include regression tests. Keep contributions original or compatible with the [MIT license](LICENSE). Do not commit place files or credentials.
+Edit files under src, rebuild both XML packages and include regression tests. The build also generates a disposable gallery place in dist from the module and example script. Keep contributions original or compatible with the [MIT license](LICENSE). Do not commit place files or credentials.
 
 Roblox references include [beams](https://create.roblox.com/docs/effects/beams), [particle emitters](https://create.roblox.com/docs/effects/particle-emitters), [animation events](https://create.roblox.com/docs/animation/events) and [Studio plugins](https://create.roblox.com/docs/studio/plugins).

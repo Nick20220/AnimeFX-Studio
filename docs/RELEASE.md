@@ -1,4 +1,6 @@
-# v0.1.0 release checklist
+# Release checklist template for v0.1.0
+
+See the [test report](TESTS-v0.1.0.md) for observed results and the [release page](https://github.com/Nick20220/AnimeFX-Studio/releases/tag/v0.1.0) for published files. This template lists steps to repeat when preparing a build.
 
 - [ ] Review and merge release documentation.
 - [ ] Rebuild packages and rerun compilation and automated tests from the release commit.
