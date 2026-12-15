@@ -43,6 +43,14 @@ local objects = {}
 local Instance = {new=function(class)
 	local obj = {tag="Instance",class=class}
 	function obj:IsA(name) return name=="BasePart" and class=="Part" end
+	function obj:IsDescendantOf(ancestor)
+		local p = self.Parent
+		while p do
+			if p == ancestor then return true end
+			p = p.Parent
+		end
+		return false
+	end
 	function obj:Emit(count) self.emitted=count end
 	function obj:Destroy() self.Parent=nil end
 	table.insert(objects,obj)

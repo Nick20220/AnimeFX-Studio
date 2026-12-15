@@ -29,6 +29,14 @@ assert(fx:play("Aura",root))
 root:Destroy()
 heartbeat.fire(0.01)
 assert(fx:count()==0)
+local model = Instance.new("Model")
+model.Parent = workspace
+local limb = Instance.new("Part")
+limb.CFrame, limb.Parent = frame(), model
+assert(fx:play("Transform",limb))
+model.Parent = nil
+heartbeat.fire(0.01)
+assert(fx:count()==0 and heartbeat.empty())
 assert(not pcall(fx.play,fx,"Beam",origin,origin))
 assert(not pcall(fx.play,fx,"Aura",origin,nil,"Azure",{size=-1}))
 assert(not pcall(FX.define,"Custom",{}))

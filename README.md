@@ -16,7 +16,7 @@ In edit mode, insert [AnimeFXStudio.rbxmx](dist/AnimeFXStudio.rbxmx) into **Serv
 
 Open **Plugins → AnimeFX**, select a part or model in Workspace, and click the effect, palette and budget buttons to cycle through options. Enter three space-separated numbers for scale, seconds and particle count. Click **Preview selection**. For Beam, select a second object or use the default endpoint 24 studs forward. Clear the preview or close the panel to stop it.
 
-Copy the generated call from the text box into a LocalScript after defining `fx` as below. The call captures world coordinates. Replace the frame with a live character part for a following aura. The plugin contains its own module copy and does not install the runtime into your game.
+Copy the generated call from the text box into a LocalScript after defining `fx` as below. The call captures world coordinates. Replace the frame with a live character part for a following aura. Changing the selection, effect, palette, budget or numbers clears the previous snippet and preview. Preview again after moving an object. The plugin contains its own module copy and does not install the runtime into your game.
 
 ## First effect
 
@@ -94,7 +94,9 @@ node tests/run.mjs
 
 Set the LUAU environment variable to an executable path if needed. The runner uses doubles to check constructors, budgets, culling, marker dispatch and cleanup. It does not emulate Roblox rendering, transforms or property validation.
 
-For engine checks, install the runtime and paste [Studio smoke tests](tests/Studio.client.luau) into a LocalScript in StarterPlayerScripts in a clean baseplate. Run Play without the showcase and check Output for the pass message. Separately preview each effect in the plugin, check both profiles and confirm closing the dock clears the preview. Test marker timing with an animation you own.
+For engine checks, install the runtime and paste [Studio smoke tests](tests/Studio.client.luau) into a LocalScript in StarterPlayerScripts in a clean baseplate. Run Play without the showcase. Watch Output for `AnimeFX Studio smoke tests passed`. Both profiles run on the current client. The test checks all seven effects, segment counts, particle rates, collision flags, expiration, moving and detached models, concurrency limits and distance culling. Physical device performance still requires separate measurements.
+
+For a designer regression check, select two parts and preview Beam. Switch to Slash and verify the beam and its generated call disappear. Preview again and check the new call says Slash. Enter invalid parameters, then change selections and close the dock. Verify no old snippet or active preview remains. Test marker timing with an animation you own.
 
 ### Contributing
 

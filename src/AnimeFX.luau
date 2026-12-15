@@ -182,7 +182,7 @@ function FX.new(profile)
 		local follow = (kind=="Aura" or kind=="Transform") and anchor
 		connection = game:GetService("RunService").Heartbeat:Connect(function(dt)
 			elapsed += dt
-			if elapsed >= p.duration or not root.Parent or (follow and not follow.Parent) then
+			if elapsed >= p.duration or not root.Parent or (follow and not follow:IsDescendantOf(workspace)) then
 				handle:stop()
 			else
 				step(elapsed/p.duration,follow)
